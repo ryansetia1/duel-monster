@@ -418,7 +418,7 @@ function setMic(on, text) {
 }
 
 async function openTemplateMic() {
-  mic ??= await openMic((rms, f) => onMicFrame?.(rms, f));
+  mic ??= await openMic((rms, f, v) => onMicFrame?.(rms, f, v));
 }
 function closeMic() {
   mic?.close();
@@ -437,7 +437,7 @@ async function startVoice() {
         hits.forEach((h) => command(h.id));
         $('heard').textContent = hits.length ? '🎤 ' + hits.map((h) => SKILLS[h.id].name).join(' + ') : '🎤 …tidak dikenali';
       });
-      onMicFrame = (rms, f) => seg.push(rms, f);
+      onMicFrame = (rms, f, v) => seg.push(rms, f, v);
       setMic(true, '🎤 Mendengarkan jurusmu…');
     } else if (Recognition) startWebSpeech();
     else voiceOn = false;

@@ -1,5 +1,5 @@
 import { SKILLS } from './skills.js';
-import { Segmenter, normalize, spread, dtw, buildModel } from './voice.js';
+import { Segmenter, normalize, spread, dtw, buildModel, outlier } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const TAKES = 3;
@@ -28,6 +28,14 @@ export function runTraining(listen) {
       dots();
       msg(`Bagus! ${takes.length}/${TAKES}`);
       if (takes.length < TAKES) return;
+      // Satu rekaman beda sendiri dari dua lainnya? Buang, minta ulang sekali.
+      const odd = outlier(takes);
+      if (odd >= 0) {
+        takes.splice(odd, 1);
+        dots();
+        msg('Satu rekaman beda sendiri. Teriakkan sekali lagi, ya!');
+        return;
+      }
       // Terlalu mirip jurus lain = nanti sering tertukar. Minta kata lain.
       const own = spread(takes);
       const clash = Object.keys(templates).find((o) => mean(takes.flatMap((a) => templates[o].map((b) => dtw(a, b)))) < own * 1.2);
@@ -42,7 +50,7 @@ export function runTraining(listen) {
         setup();
         msg('Sip! Lanjut jurus berikutnya.');
       } else done(buildModel(templates));
-    });
+    }, () => msg('Itu bukan suara jurus 😄 Teriakkan nama jurusnya, ya!'));
 
     function done(model) {
       listen(null);
@@ -50,8 +58,8 @@ export function runTraining(listen) {
       resolve(model);
     }
 
-    listen((rms, f) => {
-      seg.push(rms, f);
+    listen((rms, f, v) => {
+      seg.push(rms, f, v);
       $('train-level').firstElementChild.style.width = Math.min(100, rms * 500) + '%';
     });
     $('train-redo').onclick = () => { takes = []; dots(); msg(''); };

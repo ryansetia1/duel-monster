@@ -7,6 +7,8 @@ const N_MEL = 26, N_CEP = 12;
 
 // Kenop kalibrasi: makin besar makin gampang diterima (tapi juga makin gampang salah picu).
 export const SENSITIVITY = 1.5;
+// Minimal bagian ucapan yang bernada (pita suara bergetar). Batuk, tepuk, desis = derau = ditolak.
+export const MIN_VOICED = 0.3;
 
 // ---------- MFCC ----------
 function fft(re, im) {
@@ -62,29 +64,48 @@ export function mfcc(frame, rate) {
   return out;
 }
 
-// Rekaman utuh -> [[rms, mfcc], ...] per HOP. Dipakai tes; mic memakai jalur streaming yang sama.
+// Seberapa "bernada" satu jendela (0..1): autokorelasi terkuat di rentang nada suara 70–600 Hz.
+// Suara anak berteriak tinggi, jadi batas atas 600 Hz.
+export function voicing(x, rate) {
+  const lo = Math.floor(rate / 600), hi = Math.min(Math.floor(rate / 70), WIN >> 1);
+  let best = 0;
+  for (let lag = lo; lag <= hi; lag++) {
+    let xy = 0, xx = 0, yy = 0;
+    for (let i = 0; i + lag < WIN; i++) {
+      const a = x[i], b = x[i + lag];
+      xy += a * b; xx += a * a; yy += b * b;
+    }
+    best = Math.max(best, xy / Math.sqrt(xx * yy + 1e-12));
+  }
+  return best;
+}
+const VOICED = 0.5;
+
+// Rekaman utuh -> [[rms, mfcc, bernada?], ...] per HOP. Dipakai tes; mic memakai jalur streaming yang sama.
 export function frames(samples, rate) {
   const out = [];
   for (let i = 0; i + WIN <= samples.length; i += HOP) {
     const f = samples.subarray(i, i + WIN);
     let s = 0;
     for (let k = WIN - HOP; k < WIN; k++) s += f[k] ** 2;
-    out.push([Math.sqrt(s / HOP), mfcc(f, rate)]);
+    out.push([Math.sqrt(s / HOP), mfcc(f, rate), voicing(f, rate) > VOICED]);
   }
   return out;
 }
 
 // ---------- Deteksi awal/akhir ucapan ----------
 // Ambang ikut menyesuaikan bisingnya ruangan. Jeda ~0,18 detik = ucapan selesai.
+// Potongan yang kurang bernada (batuk, tepuk, benturan) tidak diteruskan, tapi dilaporkan ke onReject.
 export class Segmenter {
-  constructor(onSegment) {
-    Object.assign(this, { onSegment, floor: 0.003, speaking: false, loud: 0, quiet: 0, buf: [] });
+  constructor(onSegment, onReject = () => {}) {
+    Object.assign(this, { onSegment, onReject, floor: 0.003, speaking: false, loud: 0, quiet: 0, buf: [], vs: [] });
   }
-  push(rms, feat) {
+  push(rms, feat, voiced = true) {
     const on = Math.max(this.floor * 4, 0.01), off = Math.max(this.floor * 2.5, 0.006);
     this.buf.push(feat);
+    this.vs.push(voiced);
     if (!this.speaking) {
-      if (this.buf.length > 6) this.buf.shift(); // simpan sedikit audio sebelum suara terdeteksi
+      if (this.buf.length > 6) { this.buf.shift(); this.vs.shift(); } // simpan sedikit audio sebelum suara terdeteksi
       this.loud = rms > on ? this.loud + 1 : 0;
       if (!this.loud) this.floor = Math.max(0.0005, this.floor * 0.97 + rms * 0.03);
       if (this.loud >= 2) Object.assign(this, { speaking: true, quiet: 0 });
@@ -92,9 +113,12 @@ export class Segmenter {
     }
     this.quiet = rms < off ? this.quiet + 1 : 0;
     if (this.quiet >= 11 || this.buf.length > 190) {
-      const seg = this.buf.slice(0, this.buf.length - this.quiet + 2);
-      Object.assign(this, { speaking: false, buf: [], loud: 0 });
-      if (seg.length >= 14) this.onSegment(seg);
+      const end = this.buf.length - this.quiet + 2;
+      const seg = this.buf.slice(0, end), voicedRatio = this.vs.slice(0, end).filter(Boolean).length / end;
+      Object.assign(this, { speaking: false, buf: [], vs: [], loud: 0 });
+      if (seg.length < 14) return;
+      if (voicedRatio >= MIN_VOICED) this.onSegment(seg);
+      else this.onReject(seg);
     }
   }
 }
@@ -141,6 +165,13 @@ export function classify(seg, templates) {
 
 // Rata-rata jarak antar-rekaman dalam satu jurus = "seberapa beda kamu mengucapkannya tiap kali".
 export const spread = (seqs) => mean(seqs.flatMap((a, i) => seqs.slice(i + 1).map((b) => dtw(a, b))));
+
+// Dari 3 rekaman satu jurus: indeks rekaman yang beda sendiri (misal batuk yang lolos), atau -1.
+export function outlier(takes) {
+  const ds = [dtw(takes[0], takes[1]), dtw(takes[0], takes[2]), dtw(takes[1], takes[2])]; // tanpa #2, tanpa #1, tanpa #0
+  const min = Math.min(...ds), mi = ds.indexOf(min);
+  return Math.min(...ds.filter((_, i) => i !== mi)) > min * 1.8 ? 2 - mi : -1;
+}
 
 export function buildModel(templates) {
   const within = mean(Object.values(templates).map(spread));
@@ -194,7 +225,7 @@ export function loadModel(json) {
 }
 
 // ---------- Mikrofon ----------
-// Audio diturunkan ke ~16 kHz, lalu tiap ~16 ms memanggil onFrame(rms, mfcc).
+// Audio diturunkan ke ~16 kHz, lalu tiap ~16 ms memanggil onFrame(rms, mfcc, bernada?).
 export async function openMic(onFrame) {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -217,7 +248,7 @@ export async function openMic(onFrame) {
       win.set(hop, WIN - HOP);
       let s = 0;
       for (const x of hop) s += x * x;
-      onFrame(Math.sqrt(s / HOP), mfcc(win, rate));
+      onFrame(Math.sqrt(s / HOP), mfcc(win, rate), voicing(win, rate) > VOICED);
     }
   };
   src.connect(proc);

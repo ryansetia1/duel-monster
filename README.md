@@ -23,7 +23,9 @@ Semuanya jalan di HP, tanpa server, dan hasil latihan disimpan di browser.
 
 - Rentetan cepat oke: tiap jeda pendek (~0,2 detik) = jurus baru. Tanpa jeda pun dicoba dipecah.
 - Jurus yang terdengar terlalu mirip ditolak saat latihan, supaya nanti tidak tertukar.
-- Terlalu sering tidak dikenali, atau malah kepicu sendiri? Atur `SENSITIVITY` di `voice.js`.
+- Batuk, tepuk tangan, dan desis ditolak: hanya suara bernada (pita suara bergetar) yang dihitung.
+- Saat latihan, rekaman yang beda sendiri dari dua lainnya dibuang dan diminta ulang.
+- Terlalu sering tidak dikenali, atau malah kepicu sendiri? Atur `SENSITIVITY` dan `MIN_VOICED` di `voice.js`.
 
 ### Cadangan: pengenal suara browser (kalau belum latihan)
 
