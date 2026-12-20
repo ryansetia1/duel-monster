@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Duel Sihir</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <div class="bar">
+      <span>PENYIHIR GELAP</span>
+      <div class="meter hp"><i id="enemy-hp"></i></div>
+    </div>
+    <div>
+      <div id="log"></div>
+      <div id="heard">🎤 …</div>
+      <div class="bar">
+        <span>KAMU</span>
+        <div class="meter hp"><i id="player-hp"></i></div>
+        <div class="meter mana"><i id="player-mana"></i></div>
+      </div>
+      <ul id="spells"></ul>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <h1 id="title">Duel Sihir 🪄</h1>
+    <p id="subtitle">Ucapkan mantra dengan lantang: <b>api</b>, <b>perisai</b>, <b>petir</b>, <b>sembuh</b>.<br>Atau tekan tombol 1–4.</p>
+    <button id="start">Mulai Duel</button>
+    <p id="mic-note"></p>
+  </div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
