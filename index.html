@@ -39,10 +39,25 @@
     <h1 id="title">Duel Monster</h1>
     <p id="subtitle">
       Kamu trainer-nya. Gerakkan <b>Kilau</b> dengan sentuh &amp; geser layar (atau WASD).<br>
-      Teriakkan perintah 2 kata: <b>bola api</b>, <b>serangan petir</b>, <b>pasang perisai</b>, <b>hentak bumi</b>.
+      Teriakkan jurusnya! Latih suaramu dulu supaya monstermu kenal suaramu, nama jurusnya bebas.
     </p>
     <button id="start">Mulai</button>
+    <button id="train-btn" class="secondary">Latih Suara</button>
+    <p id="voice-status"></p>
     <p id="mic-note"></p>
+  </div>
+
+  <div id="train" hidden>
+    <small id="train-step"></small>
+    <h2 id="train-name"></h2>
+    <p id="train-hint"></p>
+    <div id="train-dots"><i></i><i></i><i></i></div>
+    <div id="train-level"><i></i></div>
+    <p id="train-msg"></p>
+    <div class="row">
+      <button id="train-redo" class="secondary">Ulangi</button>
+      <button id="train-cancel" class="secondary">Batal</button>
+    </div>
   </div>
 
   <script type="module" src="main.js"></script>

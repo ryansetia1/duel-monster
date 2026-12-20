@@ -15,6 +15,18 @@ Browser: Chrome (Android/desktop), Edge, Safari (iPhone). Firefox tidak mendukun
 
 **Gerak:** sentuh dan geser di mana saja (joystick muncul di titik sentuh), atau WASD / panah.
 
+### Latih Suara (mesin utama)
+
+Klik **Latih Suara**, lalu teriakkan tiap jurus 3 kali dengan kata-katamu sendiri, misalnya "semburan naga!".
+Panjang frasa dan bahasanya bebas. Game lalu mencocokkan ucapanmu dengan rekaman itu (MFCC + DTW, `voice.js`).
+Semuanya jalan di HP, tanpa server, dan hasil latihan disimpan di browser.
+
+- Rentetan cepat oke: tiap jeda pendek (~0,2 detik) = jurus baru. Tanpa jeda pun dicoba dipecah.
+- Jurus yang terdengar terlalu mirip ditolak saat latihan, supaya nanti tidak tertukar.
+- Terlalu sering tidak dikenali, atau malah kepicu sendiri? Atur `SENSITIVITY` di `voice.js`.
+
+### Cadangan: pengenal suara browser (kalau belum latihan)
+
 Perintah = **kata pembuka + elemen**. Pembuka: bola, jurus, serangan, tembak, pasang, hentak, sambar, ayo, dll.
 
 | Elemen | Contoh | Tombol | Skill | Energi | Efek |

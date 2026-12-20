@@ -52,3 +52,21 @@ canvas { display: block; touch-action: none; }
 /* Tombol berkedip saat skill keluar */
 #skills .fire { background: #ffd23f; color: #222; transform: scale(1.06); }
 
+
+/* Tombol kedua & layar Latih Suara */
+.secondary { padding: 10px 24px; border: 2px solid #fff8; border-radius: 12px; background: transparent; color: #fff; font: inherit; font-weight: 700; }
+#voice-status { font-size: 13px; opacity: .85; }
+#train {
+  position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; padding: 24px; background: #0b2a4af2; text-align: center; line-height: 1.5;
+}
+#train[hidden] { display: none; }
+#train h2 { font-size: clamp(32px, 9vw, 48px); color: #ffd23f; }
+#train-hint { max-width: 420px; }
+#train-dots { display: flex; gap: 12px; }
+#train-dots i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff8; transition: background .15s; }
+#train-dots i.done { background: #3ddc84; border-color: #3ddc84; }
+#train-level { width: min(280px, 70vw); height: 10px; border-radius: 5px; background: #fff2; overflow: hidden; }
+#train-level i { display: block; height: 100%; width: 0; background: #ffd23f; transition: width .05s; }
+#train-msg { min-height: 1.5em; font-weight: 700; }
+#train .row { display: flex; gap: 10px; }

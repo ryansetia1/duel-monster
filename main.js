@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { SKILLS, parseSkills } from './skills.js';
+import { openMic, Segmenter, decode, saveModel, loadModel } from './voice.js';
+import { runTraining } from './train.js';
 
 const $ = (id) => document.getElementById(id);
 const ARENA = 7.5; // radius gerak monster
@@ -377,7 +379,7 @@ function flashButton(id) {
 
 // iOS mengabaikan user-scalable=no: gerak + tap tombol = 2 jari = pinch zoom. Blokir semua gestur bawaan
 // selama main (overlay dikecualikan supaya tombol Mulai tetap klik biasa).
-const noZoom = (e) => { if (!e.target.closest?.('#overlay')) e.preventDefault(); };
+const noZoom = (e) => { if (!e.target.closest?.('#overlay, #train')) e.preventDefault(); };
 for (const type of ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gesturechange', 'dblclick']) {
   document.addEventListener(type, noZoom, { passive: false });
 }
@@ -389,18 +391,54 @@ function updateHud() {
   for (const b of skillsEl.children) b.classList.toggle('low', player.en < SKILLS[b.dataset.id].cost);
 }
 
-// ---------- Suara trainer (Web Speech API, bahasa Indonesia) ----------
+// ---------- Suara trainer ----------
+// Mesin utama: template suara dari layar "Latih Suara" (voice.js). Belum latihan? Pakai pengenal
+// suara bawaan browser (Web Speech API, bahasa Indonesia) sebagai cadangan.
+const MODEL_KEY = 'duel-monster-suara';
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const micBtn = $('mic');
-let rec = null;
+let model = null, voiceOn = false, rec = null, mic = null, onMicFrame = null;
+try {
+  const saved = localStorage.getItem(MODEL_KEY);
+  if (saved) model = loadModel(saved);
+} catch {}
 
 function setMic(on, text) {
   micBtn.className = on ? 'on' : 'off';
   $('heard').textContent = text;
 }
 
-function startVoice() {
-  if (rec || !Recognition) return;
+async function openTemplateMic() {
+  mic ??= await openMic((rms, f) => onMicFrame?.(rms, f));
+}
+function closeMic() {
+  mic?.close();
+  mic = null;
+  onMicFrame = null;
+}
+
+async function startVoice() {
+  if (voiceOn) return;
+  voiceOn = true;
+  try {
+    if (model) {
+      await openTemplateMic();
+      const seg = new Segmenter((frames) => {
+        const hits = decode(frames, model);
+        hits.forEach((h) => command(h.id));
+        $('heard').textContent = hits.length ? '🎤 ' + hits.map((h) => SKILLS[h.id].name).join(' + ') : '🎤 …tidak dikenali';
+      });
+      onMicFrame = (rms, f) => seg.push(rms, f);
+      setMic(true, '🎤 Mendengarkan jurusmu…');
+    } else if (Recognition) startWebSpeech();
+    else voiceOn = false;
+  } catch {
+    voiceOn = false;
+    setMic(false, '🎤 Mikrofon ditolak. Pakai tombol skill.');
+  }
+}
+
+function startWebSpeech() {
   const r = (rec = new Recognition());
   r.lang = 'id-ID';
   r.continuous = true;
@@ -421,6 +459,7 @@ function startVoice() {
   r.onerror = (e) => {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
       rec = null;
+      voiceOn = false;
       setMic(false, '🎤 Mikrofon ditolak. Pakai tombol skill.');
     }
   };
@@ -439,18 +478,43 @@ function startVoice() {
 }
 
 function stopVoice() {
+  voiceOn = false;
+  closeMic();
   const r = rec;
   rec = null;
   r?.stop();
   setMic(false, '🎤 Mic mati');
 }
 
-micBtn.addEventListener('pointerup', () => (rec ? stopVoice() : startVoice()));
+micBtn.addEventListener('pointerup', () => (voiceOn ? stopVoice() : startVoice()));
 
-if (!Recognition) {
+function updateVoiceStatus() {
+  $('voice-status').textContent = model ? '✅ Suaramu sudah dilatih' : 'Belum latihan: pakai pengenal suara bawaan browser';
+  $('train-btn').textContent = model ? 'Latih Ulang Suara' : 'Latih Suara';
+}
+updateVoiceStatus();
+
+$('train-btn').onclick = async () => {
+  stopVoice();
+  try {
+    await openTemplateMic();
+  } catch {
+    $('mic-note').textContent = 'Mikrofon ditolak. Izinkan mikrofon di pengaturan browser untuk latihan suara.';
+    return;
+  }
+  const trained = await runTraining((handler) => { onMicFrame = handler; });
+  closeMic();
+  if (trained) {
+    model = trained;
+    localStorage.setItem(MODEL_KEY, saveModel(trained));
+  }
+  voiceTried = false; // mic dinyalakan lagi saat Mulai
+  updateVoiceStatus();
+};
+
+if (!Recognition && !navigator.mediaDevices) {
   micBtn.disabled = true;
   $('heard').textContent = '🎤 Browser ini tidak mendukung suara';
-  $('mic-note').textContent = 'Browser ini tidak mendukung perintah suara. Pakai Chrome (Android/desktop) atau Safari (iPhone).';
 }
 
 // ---------- Alur game ----------
