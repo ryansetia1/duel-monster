@@ -106,13 +106,13 @@ function makeMonster(kind, z) {
   return { g, model, body, shield, hp: 100, en: 100, move: new THREE.Vector2(), kb: new THREE.Vector3(), shieldUntil: 0, hurtUntil: 0 };
 }
 
-const player = Object.assign(makeMonster('kilau', 4), { name: 'Kilau', speed: 6, regen: 12 });
+const player = Object.assign(makeMonster('kilau', 4), { name: 'Kilau', speed: 6, regen: 16 });
 const enemy = Object.assign(makeMonster('gorok', -4), { name: 'Gorok', speed: 5, regen: 10 });
 player.foe = enemy;
 enemy.foe = player;
 
 // ---------- State ----------
-let now = 0, running = false, shake = 0;
+let now = 0, running = false, shake = 0, combo = 0, lastCastAt = -9;
 const shots = [], plans = [], rings = [], sparks = [];
 const kill = (list, item) => { list.splice(list.indexOf(item), 1); if (item.m) scene.remove(item.m); };
 const dirTo = (a, b) => b.g.position.clone().sub(a.g.position).setY(0).normalize();
@@ -124,8 +124,12 @@ function cast(c, id) {
   const s = SKILLS[id];
   if (c.en < s.cost) return false;
   c.en -= s.cost;
-  log(`${c.name}: ${s.name}!`);
-  if (c === player) flashButton(id);
+  if (c === player) {
+    combo = now - lastCastAt < 2.5 ? combo + 1 : 1;
+    lastCastAt = now;
+    flashButton(id);
+  }
+  log(`${c.name}: ${s.name}!${c === player && combo > 1 ? ` x${combo} 🔥` : ''}`);
   const foe = c.foe;
 
   if (id === 'api') {
@@ -159,14 +163,13 @@ function cast(c, id) {
   return true;
 }
 
-// Perintah trainer. Energi kurang? Perintah ditahan 2 detik, keluar otomatis begitu cukup.
-let queued = null;
+// Perintah trainer. Energi kurang? Maks 2 perintah diantri 2 detik, keluar otomatis begitu energi cukup.
+const queue = [];
+let lastCommandAt = -1e9; // waktu nyata, untuk rentetan antar-sesi mic
 function command(id) {
-  slowUntil = 0; // perintah masuk, slow-motion selesai
-  if (cast(player, id)) { queued = null; return; }
-  if (!running) return;
-  queued = { id, until: now + 2 };
-  log(`Mengumpulkan energi untuk ${SKILLS[id].name}…`);
+  lastCommandAt = performance.now();
+  if (!queue.length && cast(player, id)) return;
+  if (running && queue.length < 2) queue.push({ id, until: now + 2 });
 }
 
 function hit(t, dmg, dir, color) {
@@ -305,8 +308,8 @@ function updateMonster(c, dt) {
 }
 
 function update(dt) {
-  if (queued && now > queued.until) queued = null;
-  if (queued && cast(player, queued.id)) queued = null;
+  while (queue.length && now > queue[0].until) queue.shift();
+  if (queue.length && cast(player, queue[0].id)) queue.shift();
   if (running) { readInput(); updateAI(); }
   else { player.move.set(0, 0); enemy.move.set(0, 0); }
   updateMonster(player, dt);
@@ -403,17 +406,17 @@ function startVoice() {
   r.continuous = true;
   r.interimResults = true; // tangkap perintah sebelum kalimat selesai, biar responsif
   r.maxAlternatives = 3; // cek beberapa tebakan browser, bukan cuma yang pertama
-  let consumed = []; // berapa perintah per hasil yang sudah dijalankan
+  // Seluruh teks sesi di-parse ulang tiap ada hasil baru, lalu hanya perintah yang belum dijalankan yang
+  // keluar. Jadi saat browser memecah/merevisi kalimat, skill tidak keluar dobel atau hilang.
+  let consumed = 0, chained = false;
   r.onresult = (e) => {
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const alts = Array.from(e.results[i], (a) => ({ text: a.transcript, ...parseSkills(a.transcript) }));
-      const best = alts.reduce((a, b) => (b.skills.length > a.skills.length ? b : a));
-      const done = consumed[i] || 0;
-      best.skills.slice(done).forEach(command);
-      consumed[i] = Math.max(done, best.skills.length);
-      if (alts.some((a) => a.pending)) startSlow();
-      $('heard').textContent = '🎤 ' + best.text;
-    }
+    const best = Array.from(e.results, (res) =>
+      Array.from(res, (a) => a.transcript).reduce((a, b) => (parseSkills(b, true).length > parseSkills(a, true).length ? b : a)),
+    );
+    const skills = parseSkills(best.join(' '), chained);
+    skills.slice(consumed).forEach(command);
+    consumed = Math.max(consumed, skills.length);
+    $('heard').textContent = '🎤 ' + best.at(-1);
   };
   r.onerror = (e) => {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
@@ -422,11 +425,16 @@ function startVoice() {
     }
   };
   // Browser menghentikan pengenalan setelah hening; nyalakan lagi selama masih aktif.
-  r.onend = () => {
-    consumed = [];
-    if (rec === r) try { r.start(); } catch {}
+  // Sesi baru yang mulai < 3 detik setelah perintah terakhir = lanjutan rentetan ("api, api!").
+  const begin = () => {
+    consumed = 0;
+    chained = performance.now() - lastCommandAt < 3000;
+    r.start();
   };
-  r.start();
+  r.onend = () => {
+    if (rec === r) try { begin(); } catch {}
+  };
+  begin();
   setMic(true, '🎤 Mendengarkan… coba "bola api"');
 }
 
@@ -439,13 +447,6 @@ function stopVoice() {
 
 micBtn.addEventListener('pointerup', () => (rec ? stopVoice() : startVoice()));
 
-// Slow-motion saat trainer mulai memberi perintah ("bola…"): menutupi jeda pengenalan suara.
-// Maks 1,5 detik, dan harus ada jeda 1 detik sebelum bisa slow-motion lagi.
-let slowUntil = 0, timeScale = 1;
-function startSlow() {
-  const t = performance.now() / 1000;
-  if (running && t > slowUntil + 1) slowUntil = t + 1.5;
-}
 if (!Recognition) {
   micBtn.disabled = true;
   $('heard').textContent = '🎤 Browser ini tidak mendukung suara';
@@ -462,6 +463,7 @@ function startGame() {
     Object.assign(c, { hp: 100, en: 100, shieldUntil: 0, hurtUntil: 0 });
   }
   ai.next = now + 2;
+  queue.length = 0;
   running = true;
   log('');
   $('overlay').hidden = true;
@@ -480,11 +482,7 @@ $('start').onclick = startGame;
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
-  const real = Math.min(clock.getDelta(), 0.05);
-  const slow = performance.now() / 1000 < slowUntil;
-  timeScale += ((slow ? 0.3 : 1) - timeScale) * Math.min(1, real * 12);
-  document.body.classList.toggle('slow', slow);
-  const dt = real * timeScale;
+  const dt = Math.min(clock.getDelta(), 0.05);
   now += dt;
   update(dt);
   updateHud();

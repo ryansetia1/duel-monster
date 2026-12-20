@@ -19,16 +19,18 @@ Perintah = **kata pembuka + elemen**. Pembuka: bola, jurus, serangan, tembak, pa
 
 | Elemen | Contoh | Tombol | Skill | Energi | Efek |
 |---|---|---|---|---|---|
-| api | bola api, jurus api | 1 / J | Bola Api | 20 | Tembakan lurus, 18 damage, bisa dihindari |
-| petir / kilat | serangan petir, sambar kilat | 2 / K | Serangan Petir | 30 | Menyambar titik lawan 1 detik kemudian, 28 damage |
-| perisai / tameng | pasang perisai, pasang tameng | 3 / L | Pasang Perisai | 15 | Menahan 1 serangan, 2,5 detik |
-| bumi / gempa | hentak bumi, jurus gempa | 4 / I | Hentak Bumi | 30 | 22 damage ke lawan dalam jarak dekat |
+| api | bola api, jurus api | 1 / J | Bola Api | 15 | Tembakan lurus, 18 damage, bisa dihindari |
+| petir / kilat | serangan petir, sambar kilat | 2 / K | Serangan Petir | 25 | Menyambar titik lawan 1 detik kemudian, 28 damage |
+| perisai / tameng | pasang perisai, pasang tameng | 3 / L | Pasang Perisai | 10 | Menahan 1 serangan, 2,5 detik |
+| bumi / gempa | hentak bumi, jurus gempa | 4 / I | Hentak Bumi | 25 | 22 damage ke lawan dalam jarak dekat |
 
-Supaya tidak harus akurat:
-- Salah dengar 1 huruf masih diterima (petir terdengar "peter" tetap jalan), boleh ada 1 kata sisipan.
-- Begitu kata pembuka terdengar, game masuk **slow-motion** sampai elemennya terdengar (maks 1,5 detik).
-- Energi kurang? Perintah ditahan 2 detik dan keluar otomatis begitu energi cukup.
-- Elemen tanpa kata pembuka sengaja tidak memicu skill, biar obrolan biasa tidak salah deteksi.
+Dibuat untuk anak-anak yang merapal cepat dan beruntun:
+- **Rentetan:** setelah satu perintah, elemen berikutnya cukup disebut. "Bola api, api, api, petir!" = 4 skill, dengan penghitung combo.
+- Rentetan tetap nyambung walau mic sempat restart, asal jedanya kurang dari 3 detik.
+- Kata nempel tetap dikenali ("bolapi", "serangpetir"). Salah dengar 1 huruf masih diterima ("peter" = petir).
+- Browser memecah atau merevisi kalimat? Skill tidak keluar dobel dan tidak hilang.
+- Energi kurang? Maksimal 2 perintah diantri 2 detik, lalu keluar otomatis begitu energi cukup.
+- Elemen tanpa kata pembuka (di luar rentetan) sengaja tidak memicu skill, biar obrolan biasa tidak salah deteksi.
 
 Daftar kata ada di `skills.js`.
 
