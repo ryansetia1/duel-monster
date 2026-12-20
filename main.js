@@ -120,14 +120,12 @@ const dist = (a, b) => a.g.position.distanceTo(b.g.position);
 const log = (text) => { $('log').textContent = text; };
 
 function cast(c, id) {
-  if (!running) return;
+  if (!running) return false;
   const s = SKILLS[id];
-  if (c.en < s.cost) {
-    if (c === player) log(`Energi kurang untuk ${s.name}!`);
-    return;
-  }
+  if (c.en < s.cost) return false;
   c.en -= s.cost;
   log(`${c.name}: ${s.name}!`);
+  if (c === player) flashButton(id);
   const foe = c.foe;
 
   if (id === 'api') {
@@ -158,6 +156,17 @@ function cast(c, id) {
     shake = 0.3;
     react(foe, 'zone');
   }
+  return true;
+}
+
+// Perintah trainer. Energi kurang? Perintah ditahan 2 detik, keluar otomatis begitu cukup.
+let queued = null;
+function command(id) {
+  slowUntil = 0; // perintah masuk, slow-motion selesai
+  if (cast(player, id)) { queued = null; return; }
+  if (!running) return;
+  queued = { id, until: now + 2 };
+  log(`Mengumpulkan energi untuk ${SKILLS[id].name}…`);
 }
 
 function hit(t, dmg, dir, color) {
@@ -262,7 +271,7 @@ canvas.addEventListener('pointercancel', release);
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   const id = Object.keys(SKILLS).find((k) => SKILLS[k].keys.includes(e.key.toLowerCase()));
-  if (id && !e.repeat) cast(player, id);
+  if (id && !e.repeat) command(id);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -296,6 +305,8 @@ function updateMonster(c, dt) {
 }
 
 function update(dt) {
+  if (queued && now > queued.until) queued = null;
+  if (queued && cast(player, queued.id)) queued = null;
   if (running) { readInput(); updateAI(); }
   else { player.move.set(0, 0); enemy.move.set(0, 0); }
   updateMonster(player, dt);
@@ -350,9 +361,22 @@ const skillsEl = $('skills');
 for (const [id, s] of Object.entries(SKILLS)) {
   const b = document.createElement('button');
   b.dataset.id = id;
-  b.innerHTML = `<b>${s.name}</b><small>"${s.phrases[0]}" · ${s.cost}</small>`;
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); cast(player, id); });
+  b.innerHTML = `<b>${s.name}</b><small>"${s.say}" · ${s.cost}</small>`;
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); command(id); });
   skillsEl.append(b);
+}
+
+function flashButton(id) {
+  const b = skillsEl.querySelector(`[data-id="${id}"]`);
+  b.classList.add('fire');
+  setTimeout(() => b.classList.remove('fire'), 250);
+}
+
+// iOS mengabaikan user-scalable=no: gerak + tap tombol = 2 jari = pinch zoom. Blokir semua gestur bawaan
+// selama main (overlay dikecualikan supaya tombol Mulai tetap klik biasa).
+const noZoom = (e) => { if (!e.target.closest?.('#overlay')) e.preventDefault(); };
+for (const type of ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gesturechange', 'dblclick']) {
+  document.addEventListener(type, noZoom, { passive: false });
 }
 
 function updateHud() {
@@ -378,15 +402,17 @@ function startVoice() {
   r.lang = 'id-ID';
   r.continuous = true;
   r.interimResults = true; // tangkap perintah sebelum kalimat selesai, biar responsif
+  r.maxAlternatives = 3; // cek beberapa tebakan browser, bukan cuma yang pertama
   let consumed = []; // berapa perintah per hasil yang sudah dijalankan
   r.onresult = (e) => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
-      const text = e.results[i][0].transcript;
-      const found = parseSkills(text);
+      const alts = Array.from(e.results[i], (a) => ({ text: a.transcript, ...parseSkills(a.transcript) }));
+      const best = alts.reduce((a, b) => (b.skills.length > a.skills.length ? b : a));
       const done = consumed[i] || 0;
-      found.slice(done).forEach((id) => cast(player, id));
-      consumed[i] = Math.max(done, found.length);
-      $('heard').textContent = '🎤 ' + text;
+      best.skills.slice(done).forEach(command);
+      consumed[i] = Math.max(done, best.skills.length);
+      if (alts.some((a) => a.pending)) startSlow();
+      $('heard').textContent = '🎤 ' + best.text;
     }
   };
   r.onerror = (e) => {
@@ -411,7 +437,15 @@ function stopVoice() {
   setMic(false, '🎤 Mic mati');
 }
 
-micBtn.onclick = () => (rec ? stopVoice() : startVoice());
+micBtn.addEventListener('pointerup', () => (rec ? stopVoice() : startVoice()));
+
+// Slow-motion saat trainer mulai memberi perintah ("bola…"): menutupi jeda pengenalan suara.
+// Maks 1,5 detik, dan harus ada jeda 1 detik sebelum bisa slow-motion lagi.
+let slowUntil = 0, timeScale = 1;
+function startSlow() {
+  const t = performance.now() / 1000;
+  if (running && t > slowUntil + 1) slowUntil = t + 1.5;
+}
 if (!Recognition) {
   micBtn.disabled = true;
   $('heard').textContent = '🎤 Browser ini tidak mendukung suara';
@@ -446,7 +480,11 @@ $('start').onclick = startGame;
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const real = Math.min(clock.getDelta(), 0.05);
+  const slow = performance.now() / 1000 < slowUntil;
+  timeScale += ((slow ? 0.3 : 1) - timeScale) * Math.min(1, real * 12);
+  document.body.classList.toggle('slow', slow);
+  const dt = real * timeScale;
   now += dt;
   update(dt);
   updateHud();

@@ -48,3 +48,11 @@ canvas { display: block; touch-action: none; }
 #overlay h1 { font-size: clamp(36px, 10vw, 56px); }
 #start { padding: 14px 44px; border: 0; border-radius: 14px; background: #ffd23f; color: #222; font: inherit; font-size: 20px; font-weight: 800; }
 #mic-note { max-width: 420px; color: #ffcf6b; font-size: 14px; }
+
+/* Tombol berkedip saat skill keluar */
+#skills .fire { background: #ffd23f; color: #222; transform: scale(1.06); }
+
+/* Slow-motion saat trainer sedang memberi perintah */
+body::after { content: ''; position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .15s; box-shadow: inset 0 0 120px 30px #3d6bffaa; }
+body.slow::after { opacity: 1; }
+body.slow #heard { font-size: 18px; font-weight: 800; }
