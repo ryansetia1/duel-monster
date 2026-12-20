@@ -25,11 +25,13 @@ const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 const camBase = new THREE.Vector3();
 // Arena dimuatkan ke area yang tidak tertutup HUD: atas = kartu HP, bawah (tegak) / kanan (miring) = tombol.
 // Angka ini harus sejalan dengan ukuran #top dan #controls di style.css.
+// Ukuran dibaca dari layar (bukan innerWidth) dan kanvas tidak diberi lebar tetap: di Chrome Android innerWidth bisa
+// sempat lebih lebar dari layar saat halaman dimuat, lalu kanvas selebar itu membuat seluruh halaman ikut melebar.
 function resize() {
-  const W = innerWidth, H = innerHeight, portrait = H > W;
+  const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight, portrait = H > W;
   const top = 64, bottom = portrait ? 96 : 12, right = portrait ? 0 : 168;
   const w = W - right, h = H - top - bottom;
-  renderer.setSize(W, H);
+  renderer.setSize(W, H, false); // false = ukuran tampilan diatur CSS (100% layar)
   camera.aspect = W / H;
   camera.fov = portrait ? 60 : 45;
   const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (Math.min(w, h) / H);

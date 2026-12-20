@@ -1,11 +1,12 @@
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
-html, body { height: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* matikan pembesaran teks otomatis Chrome Android */
+html, body { width: 100%; height: 100%; overflow: hidden; }
 body {
   overflow: hidden; overscroll-behavior: none; touch-action: none;
   user-select: none; -webkit-user-select: none;
   background: #8fd3ff; color: #fff; font-family: system-ui, sans-serif;
 }
-canvas { display: block; touch-action: none; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 button { font: inherit; color: inherit; }
 
 /* HUD atas (tinggi ~56px; main.js menyisakan 64px untuk ini) */
