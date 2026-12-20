@@ -9,10 +9,10 @@ export const TRIGGERS = [
 ];
 
 export const SKILLS = {
-  api:     { name: 'Bola Api',       say: 'bola api',       cost: 15, keys: ['1', 'j'], words: ['api', 'apik', 'apih', 'apy', 'happy', 'fire'] },
-  petir:   { name: 'Serangan Petir', say: 'serangan petir', cost: 25, keys: ['2', 'k'], words: ['petir', 'peter', 'betir', 'kilat', 'listrik'] },
-  perisai: { name: 'Pasang Perisai', say: 'pasang perisai', cost: 10, keys: ['3', 'l'], words: ['perisai', 'tameng', 'pelindung', 'shield'] },
-  gempa:   { name: 'Hentak Bumi',    say: 'hentak bumi',    cost: 25, keys: ['4', 'i'], words: ['gempa', 'bumi', 'tanah'] },
+  api:     { name: 'Bola Api',       icon: '🔥', say: 'bola api',       cost: 15, keys: ['1', 'j'], words: ['api', 'apik', 'apih', 'apy', 'happy', 'fire'] },
+  petir:   { name: 'Serangan Petir', icon: '⚡', say: 'serangan petir', cost: 25, keys: ['2', 'k'], words: ['petir', 'peter', 'betir', 'kilat', 'listrik'] },
+  perisai: { name: 'Pasang Perisai', icon: '🛡️', say: 'pasang perisai', cost: 10, keys: ['3', 'l'], words: ['perisai', 'tameng', 'pelindung', 'shield'] },
+  gempa:   { name: 'Hentak Bumi',    icon: '🪨', say: 'hentak bumi',    cost: 25, keys: ['4', 'i'], words: ['gempa', 'bumi', 'tanah'] },
 };
 
 // Sama, atau beda 1 huruf (hanya untuk kata >= 5 huruf, kata pendek terlalu gampang tertukar).

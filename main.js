@@ -23,16 +23,22 @@ scene.add(sun);
 
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 const camBase = new THREE.Vector3();
+// Arena dimuatkan ke area yang tidak tertutup HUD: atas = kartu HP, bawah (tegak) / kanan (miring) = tombol.
+// Angka ini harus sejalan dengan ukuran #top dan #controls di style.css.
 function resize() {
-  const w = innerWidth, h = innerHeight;
-  renderer.setSize(w, h);
-  camera.aspect = w / h;
-  camera.fov = h > w ? 65 : 45; // portrait: lensa lebih lebar
-  const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(1, camera.aspect);
-  const d = 9.5 / half; // seluruh arena muat di layar
+  const W = innerWidth, H = innerHeight, portrait = H > W;
+  const top = 64, bottom = portrait ? 96 : 12, right = portrait ? 0 : 168;
+  const w = W - right, h = H - top - bottom;
+  renderer.setSize(W, H);
+  camera.aspect = W / H;
+  camera.fov = portrait ? 60 : 45;
+  const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (Math.min(w, h) / H);
+  const d = 9.5 / half; // seluruh arena muat di area kosong
   camBase.set(0, d * 0.8, d * 0.6);
   camera.position.copy(camBase);
   camera.lookAt(0, 0, 0.8);
+  // Geser gambar supaya pusat arena ada di tengah area kosong, bukan di tengah layar.
+  camera.setViewOffset(W, H, W / 2 - w / 2, H / 2 - (top + h / 2), W, H);
   camera.updateProjectionMatrix();
 }
 resize();
@@ -366,7 +372,8 @@ const skillsEl = $('skills');
 for (const [id, s] of Object.entries(SKILLS)) {
   const b = document.createElement('button');
   b.dataset.id = id;
-  b.innerHTML = `<b>${s.name}</b><small>"${s.say}" · ${s.cost}</small>`;
+  b.innerHTML = `<span>${s.icon}</span><b>${s.name.split(' ').at(-1)}</b><small>${s.cost}</small>`;
+  b.title = s.name;
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); command(id); });
   skillsEl.append(b);
 }
