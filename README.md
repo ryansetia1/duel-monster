@@ -1,6 +1,7 @@
-# Duel Sihir 🪄
+# Duel Monster 🐾
 
-Duel sihir 1 lawan 1 di browser (three.js). Rapal mantra pakai **suara** dalam bahasa Indonesia.
+Battle monster di browser (three.js), fokus mobile tapi bisa juga di desktop.
+Kamu jadi trainer: **gerakkan** monster dengan joystick atau keyboard, lalu **teriakkan perintah** skill dalam bahasa Indonesia.
 
 ## Main
 
@@ -8,15 +9,21 @@ Duel sihir 1 lawan 1 di browser (three.js). Rapal mantra pakai **suara** dalam b
 npm start          # atau: python3 -m http.server 8000
 ```
 
-Buka http://localhost:8000 di **Chrome atau Edge**, klik *Mulai Duel*, lalu izinkan mikrofon.
-Pengenalan suara hanya jalan di `localhost` atau `https`.
+Buka http://localhost:8000, klik *Mulai*, lalu izinkan mikrofon.
+Perintah suara hanya jalan di `localhost` atau `https`. Di HP, buka lewat https (misalnya GitHub Pages).
+Browser: Chrome (Android/desktop), Edge, Safari (iPhone). Firefox tidak mendukung suara, jadi pakai tombol.
 
-| Ucapkan | Tombol | Mantra | Mana | Efek |
+**Gerak:** sentuh dan geser di mana saja (joystick muncul di titik sentuh), atau WASD / panah.
+
+| Ucapkan (2 kata) | Tombol | Skill | Energi | Efek |
 |---|---|---|---|---|
-| api | 1 | Bola Api | 20 | 20 damage, bisa ditabrak bola api lawan |
-| perisai / tameng | 2 | Perisai | 15 | Menahan 1 serangan, 3 detik |
-| petir / kilat | 3 | Petir | 35 | 30 damage setelah 1,2 detik peringatan |
-| sembuh / pulih | 4 | Sembuh | 30 | +25 HP |
+| bola api · jurus api · serangan api · sembur api | 1 / J | Bola Api | 20 | Tembakan lurus, 18 damage, bisa dihindari |
+| serangan petir · jurus petir · sambar petir · panggil petir | 2 / K | Serangan Petir | 30 | Menyambar titik lawan 1 detik kemudian, 28 damage |
+| pasang perisai · jurus perisai · angkat perisai · pasang tameng | 3 / L | Pasang Perisai | 15 | Menahan 1 serangan, 2,5 detik |
+| hentak bumi · jurus gempa · serangan gempa · guncang bumi | 4 / I | Hentak Bumi | 30 | 22 damage ke lawan dalam jarak dekat |
+
+Satu kata saja (misalnya "api") sengaja tidak memicu skill, biar obrolan biasa tidak salah deteksi.
+Daftar frasa ada di `skills.js`.
 
 ## Tes
 

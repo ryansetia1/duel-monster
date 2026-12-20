@@ -2,8 +2,10 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Duel Sihir</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#8fd3ff">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Duel Monster</title>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
@@ -11,26 +13,35 @@
 </head>
 <body>
   <div id="hud">
-    <div class="bar">
-      <span>PENYIHIR GELAP</span>
-      <div class="meter hp"><i id="enemy-hp"></i></div>
-    </div>
-    <div>
-      <div id="log"></div>
-      <div id="heard">🎤 …</div>
-      <div class="bar">
-        <span>KAMU</span>
+    <div id="top">
+      <div class="card">
+        <b>KILAU</b> <small>monstermu</small>
         <div class="meter hp"><i id="player-hp"></i></div>
-        <div class="meter mana"><i id="player-mana"></i></div>
+        <div class="meter en"><i id="player-en"></i></div>
       </div>
-      <ul id="spells"></ul>
+      <div class="card">
+        <b>GOROK</b> <small>liar</small>
+        <div class="meter hp"><i id="enemy-hp"></i></div>
+      </div>
     </div>
+    <div id="log"></div>
+    <div id="heard">🎤 Mic belum aktif</div>
+  </div>
+
+  <div id="joy" hidden><i></i></div>
+
+  <div id="controls">
+    <button id="mic" class="off" aria-label="Nyalakan atau matikan mikrofon">🎤</button>
+    <div id="skills"></div>
   </div>
 
   <div id="overlay">
-    <h1 id="title">Duel Sihir 🪄</h1>
-    <p id="subtitle">Ucapkan mantra dengan lantang: <b>api</b>, <b>perisai</b>, <b>petir</b>, <b>sembuh</b>.<br>Atau tekan tombol 1–4.</p>
-    <button id="start">Mulai Duel</button>
+    <h1 id="title">Duel Monster</h1>
+    <p id="subtitle">
+      Kamu trainer-nya. Gerakkan <b>Kilau</b> dengan sentuh &amp; geser layar (atau WASD).<br>
+      Teriakkan perintah 2 kata: <b>bola api</b>, <b>serangan petir</b>, <b>pasang perisai</b>, <b>hentak bumi</b>.
+    </p>
+    <button id="start">Mulai</button>
     <p id="mic-note"></p>
   </div>
 

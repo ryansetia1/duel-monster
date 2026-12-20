@@ -1,296 +1,448 @@
 import * as THREE from 'three';
-import { SPELLS, parseSpells } from './spells.js';
+import { SKILLS, parseSkills } from './skills.js';
 
 const $ = (id) => document.getElementById(id);
+const ARENA = 7.5; // radius gerak monster
+const tmp = new THREE.Vector3();
 
 // ---------- Scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
 document.body.prepend(renderer.domElement);
+const canvas = renderer.domElement;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b0820);
-scene.fog = new THREE.Fog(0x0b0820, 14, 45);
+scene.background = new THREE.Color(0x8fd3ff);
+scene.fog = new THREE.Fog(0x8fd3ff, 40, 90);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x4a7a3a, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+sun.position.set(5, 12, 8);
+scene.add(sun);
 
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 120);
-camera.position.set(2.8, 5, 12.5); // dari atas bahu kanan, biar lawan tidak tertutup
-camera.lookAt(-0.6, 1.5, -4);
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
+const camBase = new THREE.Vector3();
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.fov = h > w ? 65 : 45; // portrait: lensa lebih lebar
+  const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(1, camera.aspect);
+  const d = 9.5 / half; // seluruh arena muat di layar
+  camBase.set(0, d * 0.8, d * 0.6);
+  camera.position.copy(camBase);
+  camera.lookAt(0, 0, 0.8);
   camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
-
-scene.add(new THREE.HemisphereLight(0x9999ff, 0x221133, 1.5));
-const moon = new THREE.DirectionalLight(0xffffff, 1.2);
-moon.position.set(4, 10, 6);
-scene.add(moon);
+}
+resize();
+addEventListener('resize', resize);
 
 const std = (color) => new THREE.MeshStandardMaterial({ color });
 const glow = (color, opacity = 1) =>
   new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1 });
-
 function mesh(geo, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   return m;
 }
+function flatRing(inner, outer, color, opacity, pos) {
+  const m = mesh(new THREE.RingGeometry(inner, outer, 48), glow(color, opacity));
+  m.rotation.x = -Math.PI / 2;
+  m.position.copy(pos).setY(0.05);
+  scene.add(m);
+  return m;
+}
 
 // Arena
-scene.add(mesh(new THREE.CylinderGeometry(10, 10.5, 0.4, 48), std(0x2a2347), 0, -0.2, 0));
-const ring = mesh(new THREE.TorusGeometry(9.4, 0.07, 8, 96), glow(0x7a5cff), 0, 0.02, 0);
-ring.rotation.x = Math.PI / 2;
-scene.add(ring);
-for (let i = 0; i < 8; i++) {
-  const a = (i / 8) * Math.PI * 2, x = Math.cos(a) * 11.5, z = Math.sin(a) * 11.5;
-  scene.add(mesh(new THREE.BoxGeometry(0.8, 4, 0.8), std(0x3b3360), x, 2, z));
-  scene.add(mesh(new THREE.SphereGeometry(0.25), glow(0xb69cff), x, 4.3, z));
+scene.add(mesh(new THREE.CylinderGeometry(40, 40, 0.2, 32), std(0x6cbf4f), 0, -0.3, 0));
+scene.add(mesh(new THREE.CylinderGeometry(9, 9.3, 0.3, 48), std(0xd9c48f), 0, -0.15, 0));
+for (const r of [8.6, 1.5]) {
+  const line = mesh(new THREE.TorusGeometry(r, 0.07, 6, 96), glow(0xffffff), 0, 0.02, 0);
+  line.rotation.x = Math.PI / 2;
+  scene.add(line);
 }
-const stars = [];
-for (let i = 0; i < 500; i++) {
-  const v = new THREE.Vector3().randomDirection().multiplyScalar(60);
-  stars.push(v.setY(Math.abs(v.y)));
+for (let i = 0; i < 16; i++) {
+  const a = (i / 16) * Math.PI * 2 + Math.random() * 0.2, r = 13 + Math.random() * 6;
+  const x = Math.cos(a) * r, z = Math.sin(a) * r;
+  scene.add(mesh(new THREE.CylinderGeometry(0.3, 0.35, 1.6), std(0x7a5230), x, 0.6, z));
+  scene.add(mesh(new THREE.ConeGeometry(1.5, 3.2, 10), std(0x3f8f3a), x, 2.9, z));
 }
-scene.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(stars), new THREE.PointsMaterial({ size: 0.3, color: 0xffffff })));
 
-// ---------- Wizards ----------
-function makeWizard(color, z) {
+// ---------- Monster ----------
+function makeMonster(kind, z) {
   const g = new THREE.Group();
-  const robe = mesh(new THREE.ConeGeometry(0.8, 2, 16), std(color), 0, 1, 0);
-  const orb = mesh(new THREE.SphereGeometry(0.16, 16, 12), glow(0xffffff), 0.75, 2.5, 0);
-  const shield = mesh(new THREE.SphereGeometry(1.5, 32, 16), glow(0x66ccff, 0.25), 0, 1.3, 0);
+  const model = new THREE.Group();
+  const add = (geo, color, x, y, zz) => { const m = mesh(geo, std(color), x, y, zz); model.add(m); return m; };
+  let body;
+  if (kind === 'kilau') {
+    body = add(new THREE.SphereGeometry(0.9, 24, 16), 0x3fc1c9, 0, 0.95, 0);
+    add(new THREE.SphereGeometry(0.55, 16, 12), 0xfff1c1, 0, 0.85, 0.5).scale.z = 0.5;
+    for (const s of [-1, 1]) {
+      add(new THREE.ConeGeometry(0.25, 0.75, 12), 0x3fc1c9, s * 0.45, 1.85, 0).rotation.z = -s * 0.35;
+      add(new THREE.SphereGeometry(0.17, 12, 8), 0xffffff, s * 0.32, 1.15, 0.75);
+      add(new THREE.SphereGeometry(0.09, 8, 6), 0x111111, s * 0.32, 1.15, 0.9);
+      add(new THREE.SphereGeometry(0.25, 12, 8), 0x2a9aa1, s * 0.4, 0.18, 0.25);
+    }
+    add(new THREE.ConeGeometry(0.2, 0.9, 10), 0xffd23f, 0, 0.75, -0.95).rotation.x = -1.2;
+  } else {
+    body = add(new THREE.DodecahedronGeometry(1), 0x8a3ab9, 0, 1.05, 0);
+    add(new THREE.SphereGeometry(0.32, 16, 12), 0xffffff, 0, 1.3, 0.75);
+    add(new THREE.SphereGeometry(0.15, 12, 8), 0x111111, 0, 1.3, 1.03);
+    for (const s of [-1, 1]) {
+      add(new THREE.ConeGeometry(0.18, 0.6, 10), 0xf2e6c9, s * 0.45, 1.95, 0.1);
+      add(new THREE.SphereGeometry(0.28, 12, 8), 0x5e2480, s * 0.45, 0.2, 0.2);
+    }
+    for (let i = 0; i < 3; i++) {
+      add(new THREE.ConeGeometry(0.18, 0.5, 8), 0xf2e6c9, 0, 1.7 - i * 0.45, -0.75 - i * 0.1).rotation.x = -0.9;
+    }
+  }
+  const shadow = mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.25, depthWrite: false }), 0, 0.01, 0);
+  shadow.rotation.x = -Math.PI / 2;
+  const shield = mesh(new THREE.SphereGeometry(1.6, 32, 16), glow(0x66ccff, 0.3), 0, 1, 0);
   shield.visible = false;
-  g.add(
-    robe,
-    mesh(new THREE.SphereGeometry(0.35, 16, 12), std(0xf0c8a0), 0, 2.25, 0),
-    mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.06, 24), std(color), 0, 2.5, 0),
-    mesh(new THREE.ConeGeometry(0.5, 1.1, 16), std(color), 0, 3.05, 0),
-    mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.4), std(0x6b4423), 0.75, 1.2, 0),
-    orb,
-    shield,
-  );
+  g.add(model, shadow, shield);
+  g.scale.setScalar(1.2);
   g.position.z = z;
   scene.add(g);
-  return { g, robe, orb, shield, hp: 100, mana: 100, shieldUntil: 0, hurtUntil: 0 };
+  return { g, model, body, shield, hp: 100, en: 100, move: new THREE.Vector2(), kb: new THREE.Vector3(), shieldUntil: 0, hurtUntil: 0 };
 }
 
-const player = makeWizard(0x2f5bff, 6);
-const enemy = makeWizard(0xb0203a, -6);
-enemy.g.rotation.y = Math.PI;
-player.foe = enemy; player.regen = 12; player.label = 'Kamu';
-enemy.foe = player; enemy.regen = 9; enemy.label = 'Penyihir Gelap';
+const player = Object.assign(makeMonster('kilau', 4), { name: 'Kilau', speed: 6, regen: 12 });
+const enemy = Object.assign(makeMonster('gorok', -4), { name: 'Gorok', speed: 5, regen: 10 });
+player.foe = enemy;
+enemy.foe = player;
 
-// ---------- Game state ----------
-let now = 0, running = false, aiNext = 0;
-const fireballs = [], strikes = [], bursts = [], bolts = [], plans = [];
+// ---------- State ----------
+let now = 0, running = false, shake = 0;
+const shots = [], plans = [], rings = [], sparks = [];
 const kill = (list, item) => { list.splice(list.indexOf(item), 1); if (item.m) scene.remove(item.m); };
-const center = (c) => c.g.position.clone().setY(1.3);
-
-function log(text) {
-  $('log').textContent = text;
-}
+const dirTo = (a, b) => b.g.position.clone().sub(a.g.position).setY(0).normalize();
+const dist = (a, b) => a.g.position.distanceTo(b.g.position);
+const log = (text) => { $('log').textContent = text; };
 
 function cast(c, id) {
-  const s = SPELLS[id];
   if (!running) return;
-  if (c.mana < s.cost) {
-    if (c === player) log(`Mana kurang untuk ${s.name}!`);
+  const s = SKILLS[id];
+  if (c.en < s.cost) {
+    if (c === player) log(`Energi kurang untuk ${s.name}!`);
     return;
   }
-  c.mana -= s.cost;
-  log(`${c === player ? '✨' : '💀'} ${c.label}: ${s.name}!`);
+  c.en -= s.cost;
+  log(`${c.name}: ${s.name}!`);
+  const foe = c.foe;
 
   if (id === 'api') {
-    const m = mesh(new THREE.SphereGeometry(0.3, 16, 12), glow(0xff7a1a));
-    m.add(mesh(new THREE.SphereGeometry(0.5, 16, 12), glow(0xffc040, 0.35)));
-    c.orb.getWorldPosition(m.position);
+    const dir = dirTo(c, foe);
+    const m = mesh(new THREE.SphereGeometry(0.35, 16, 12), glow(0xff7a1a));
+    m.add(mesh(new THREE.SphereGeometry(0.6, 16, 12), glow(0xffc040, 0.35)));
+    m.position.copy(c.g.position).addScaledVector(dir, 1.3).setY(1.2);
     scene.add(m);
-    fireballs.push({ m, from: c, target: c.foe });
-    enemyMaybeShields(c.foe, 0.6);
-  } else if (id === 'perisai') {
-    c.shieldUntil = now + 3;
+    shots.push({ m, from: c, vel: dir.multiplyScalar(13) });
+    react(foe, 'shot');
   } else if (id === 'petir') {
-    // Lingkaran peringatan dulu, petir jatuh 1.2 detik kemudian (sempat dibalas perisai).
-    const m = mesh(new THREE.RingGeometry(1, 1.3, 32), glow(0xfff066, 0.7), c.foe.g.position.x, 0.05, c.foe.g.position.z);
-    m.rotation.x = -Math.PI / 2;
-    scene.add(m);
-    strikes.push({ m, target: c.foe, at: now + 1.2 });
-    enemyMaybeShields(c.foe, 0.5);
-  } else if (id === 'sembuh') {
-    c.hp = Math.min(100, c.hp + 25);
-    burst(center(c), 0x6bff8a, 20);
+    // Menyambar titik lawan sekarang, 1 detik kemudian. Lari = selamat.
+    const spot = foe.g.position.clone();
+    plans.push({
+      at: now + 1,
+      m: flatRing(1.2, 1.6, 0xfff066, 0.8, spot),
+      run: () => {
+        bolt(spot);
+        if (foe.g.position.distanceTo(spot) < 1.6) hit(foe, 28, dirTo(c, foe), 0xfff066);
+      },
+    });
+    react(foe, 'zone');
+  } else if (id === 'perisai') {
+    c.shieldUntil = now + 2.5;
+  } else if (id === 'gempa') {
+    rings.push({ m: flatRing(0.8, 1.2, 0xa8743c, 0.8, c.g.position), start: now });
+    plans.push({ at: now + 0.25, run: () => dist(c, foe) < 4.5 && hit(foe, 22, dirTo(c, foe), 0xa8743c) });
+    shake = 0.3;
+    react(foe, 'zone');
   }
 }
 
-function enemyMaybeShields(target, delay) {
-  if (target === enemy && Math.random() < 0.4) plans.push({ at: now + delay, id: 'perisai' });
-}
-
-function hit(t, dmg, color) {
+function hit(t, dmg, dir, color) {
   if (!running) return;
+  const at = t.g.position.clone().setY(1.2);
   if (t.shieldUntil > now) {
     t.shieldUntil = 0;
-    burst(center(t), 0x66ccff, 24);
-    log(`🛡️ Perisai ${t.label} menahan serangan!`);
+    burst(at, 0x66ccff, 24);
+    log(`Perisai ${t.name} menahan serangan!`);
     return;
   }
   t.hp = Math.max(0, t.hp - dmg);
   t.hurtUntil = now + 0.2;
-  burst(center(t), color, 16);
+  t.kb.copy(dir).multiplyScalar(9);
+  burst(at, color, 18);
+  shake = Math.max(shake, 0.25);
+  if (t === player) navigator.vibrate?.(60);
   if (t.hp <= 0) endGame(t === enemy);
 }
 
-const sparkGeo = new THREE.SphereGeometry(0.08, 6, 4);
+const sparkGeo = new THREE.SphereGeometry(0.09, 6, 4);
 function burst(pos, color, n) {
   const mat = glow(color, 0.99);
   for (let i = 0; i < n; i++) {
     const m = mesh(sparkGeo, mat, pos.x, pos.y, pos.z);
     scene.add(m);
-    bursts.push({ m, v: new THREE.Vector3().randomDirection().multiplyScalar(3 + Math.random() * 3), until: now + 0.6 });
+    sparks.push({ m, v: new THREE.Vector3().randomDirection().multiplyScalar(3 + Math.random() * 3), until: now + 0.6 });
   }
 }
 
-function bolt(pos) {
+function bolt(spot) {
   const pts = [];
-  for (let y = 12; y > 1.3; y -= 1.2) pts.push(new THREE.Vector3(pos.x + (Math.random() - 0.5), y, pos.z + (Math.random() - 0.5)));
-  pts.push(pos);
+  for (let y = 14; y > 0.5; y -= 1.2) pts.push(new THREE.Vector3(spot.x + Math.random() - 0.5, y, spot.z + Math.random() - 0.5));
+  pts.push(spot.clone());
   const m = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xfff6a0 }));
   scene.add(m);
-  bolts.push({ m, until: now + 0.25 });
+  sparks.push({ m, v: new THREE.Vector3(), until: now + 0.25 });
+  shake = Math.max(shake, 0.2);
+}
+
+// ---------- AI lawan ----------
+const ai = { next: 0, strafe: 1, swapAt: 0, dodgeUntil: 0, dodgeDir: 1 };
+
+function react(target, kind) {
+  if (target !== enemy) return;
+  const r = Math.random();
+  const dodgeChance = kind === 'zone' ? 0.6 : 0.4;
+  if (r < 0.25) plans.push({ at: now + 0.3, run: () => enemy.shieldUntil < now && cast(enemy, 'perisai') });
+  else if (r < 0.25 + dodgeChance) Object.assign(ai, { dodgeUntil: now + 0.6, dodgeDir: Math.random() < 0.5 ? -1 : 1 });
 }
 
 function updateAI() {
-  for (const p of [...plans]) {
-    if (now < p.at) continue;
-    kill(plans, p);
-    if (enemy.shieldUntil < now) cast(enemy, p.id);
-  }
-  if (now < aiNext) return;
-  aiNext = now + 1.6 + Math.random() * 1.6;
+  const to = player.g.position.clone().sub(enemy.g.position).setY(0);
+  const d = to.length();
+  to.normalize();
+  const perp = new THREE.Vector3(-to.z, 0, to.x);
+  if (now > ai.swapAt) { ai.strafe *= -1; ai.swapAt = now + 1.5 + Math.random() * 2; }
+  const m = now < ai.dodgeUntil
+    ? perp.multiplyScalar(ai.dodgeDir * 2)
+    : to.multiplyScalar(THREE.MathUtils.clamp(d - 5.5, -1, 1)).addScaledVector(perp, ai.strafe * 0.7);
+  enemy.move.set(m.x, m.z);
+  if (enemy.move.length() > 1) enemy.move.normalize();
+
+  if (now < ai.next) return;
+  ai.next = now + 1.3 + Math.random() * 1.4;
   const r = Math.random();
-  cast(enemy, enemy.hp < 45 && r < 0.3 ? 'sembuh' : r < 0.7 ? 'api' : 'petir');
+  cast(enemy, d < 3.5 && r < 0.5 ? 'gempa' : r < 0.35 ? 'petir' : 'api');
+}
+
+// ---------- Input: joystick dinamis + keyboard ----------
+const keys = new Set();
+const joyEl = $('joy'), knob = joyEl.firstElementChild;
+const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
+const JOY_R = 60;
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (joy.id !== null || !running) return;
+  Object.assign(joy, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 });
+  joyEl.style.left = e.clientX + 'px';
+  joyEl.style.top = e.clientY + 'px';
+  knob.style.transform = '';
+  joyEl.hidden = false;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== joy.id) return;
+  let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy;
+  const len = Math.hypot(dx, dy);
+  if (len > JOY_R) { dx *= JOY_R / len; dy *= JOY_R / len; }
+  joy.x = dx / JOY_R;
+  joy.y = dy / JOY_R;
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+});
+const release = (e) => {
+  if (e.pointerId !== joy.id) return;
+  Object.assign(joy, { id: null, x: 0, y: 0 });
+  joyEl.hidden = true;
+};
+canvas.addEventListener('pointerup', release);
+canvas.addEventListener('pointercancel', release);
+
+addEventListener('keydown', (e) => {
+  keys.add(e.code);
+  const id = Object.keys(SKILLS).find((k) => SKILLS[k].keys.includes(e.key.toLowerCase()));
+  if (id && !e.repeat) cast(player, id);
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+function readInput() {
+  let x = joy.x, z = joy.y;
+  if (Math.hypot(x, z) < 0.15) x = z = 0; // deadzone
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) x -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) x += 1;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) z -= 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) z += 1;
+  player.move.set(x, z);
+  if (player.move.length() > 1) player.move.normalize();
+}
+
+// ---------- Update ----------
+function updateMonster(c, dt) {
+  const p = c.g.position;
+  p.x += c.move.x * c.speed * dt;
+  p.z += c.move.y * c.speed * dt;
+  p.addScaledVector(c.kb, dt);
+  c.kb.multiplyScalar(Math.exp(-8 * dt));
+  if (p.length() > ARENA) p.setLength(ARENA);
+  if (running) c.en = Math.min(100, c.en + c.regen * dt);
+
+  c.g.rotation.y = Math.atan2(c.foe.g.position.x - p.x, c.foe.g.position.z - p.z);
+  c.model.position.y = c.move.lengthSq() > 0.01 ? Math.abs(Math.sin(now * 12)) * 0.2 : 0;
+  c.model.scale.y = 1 + Math.sin(now * 3) * 0.03;
+  c.shield.visible = c.shieldUntil > now;
+  c.body.material.emissive.setHex(c.hurtUntil > now ? 0xff2222 : 0);
 }
 
 function update(dt) {
-  for (const f of [...fireballs]) {
-    const dir = center(f.target).sub(f.m.position);
-    const d = dir.length();
-    f.m.position.addScaledVector(dir.normalize(), Math.min(d, 9 * dt));
-    if (d < 1.6) { kill(fireballs, f); hit(f.target, 20, 0xff7a1a); }
+  if (running) { readInput(); updateAI(); }
+  else { player.move.set(0, 0); enemy.move.set(0, 0); }
+  updateMonster(player, dt);
+  updateMonster(enemy, dt);
+
+  // Monster tidak boleh saling tembus.
+  const sep = enemy.g.position.clone().sub(player.g.position);
+  const sd = sep.length();
+  if (sd < 2 && sd > 0.001) {
+    sep.multiplyScalar((2 - sd) / sd / 2);
+    enemy.g.position.add(sep);
+    player.g.position.sub(sep);
+  }
+
+  for (const s of [...shots]) {
+    s.m.position.addScaledVector(s.vel, dt);
+    const t = s.from.foe;
+    if (s.m.position.distanceTo(tmp.copy(t.g.position).setY(1.2)) < 1.4) {
+      kill(shots, s);
+      hit(t, 18, s.vel.clone().normalize(), 0xff7a1a);
+    } else if (s.m.position.length() > 14) kill(shots, s);
   }
   // Bola api yang berlawanan saling meledak.
-  for (const a of [...fireballs]) for (const b of [...fireballs]) {
-    if (a.from === b.from || !fireballs.includes(a) || !fireballs.includes(b)) continue;
-    if (a.m.position.distanceTo(b.m.position) < 0.8) {
+  for (const a of [...shots]) for (const b of [...shots]) {
+    if (a.from === b.from || !shots.includes(a) || !shots.includes(b)) continue;
+    if (a.m.position.distanceTo(b.m.position) < 1) {
       burst(a.m.position, 0xffc040, 30);
-      kill(fireballs, a); kill(fireballs, b);
+      kill(shots, a);
+      kill(shots, b);
     }
   }
-  for (const s of [...strikes]) {
-    if (now < s.at) continue;
-    kill(strikes, s);
-    bolt(center(s.target));
-    hit(s.target, 30, 0xfff066);
+  for (const p of [...plans]) {
+    if (now < p.at) continue;
+    kill(plans, p);
+    p.run();
   }
-  for (const b of [...bursts]) {
-    b.m.position.addScaledVector(b.v, dt);
-    b.m.material.opacity = Math.max(0, (b.until - now) / 0.6);
-    if (now > b.until) kill(bursts, b);
+  for (const r of [...rings]) {
+    const t = (now - r.start) / 0.5;
+    r.m.scale.setScalar(1 + t * 2.8);
+    r.m.material.opacity = 0.8 * (1 - t);
+    if (t >= 1) kill(rings, r);
   }
-  for (const b of [...bolts]) if (now > b.until) kill(bolts, b);
-
-  for (const c of [player, enemy]) {
-    if (running) c.mana = Math.min(100, c.mana + c.regen * dt);
-    c.shield.visible = c.shieldUntil > now;
-    c.shield.scale.setScalar(1 + Math.sin(now * 8) * 0.03);
-    c.robe.material.emissive.setHex(c.hurtUntil > now ? 0xff0000 : 0x000000);
-    c.g.position.y = Math.sin(now * 2 + (c === enemy ? 1 : 0)) * 0.08;
+  for (const s of [...sparks]) {
+    s.m.position.addScaledVector(s.v, dt);
+    if (s.m.material.transparent) s.m.material.opacity = Math.max(0, (s.until - now) / 0.6);
+    if (now > s.until) kill(sparks, s);
   }
-  if (running) updateAI();
 }
 
 // ---------- HUD ----------
-const spellList = $('spells');
-for (const [id, s] of Object.entries(SPELLS)) {
-  const li = document.createElement('li');
-  li.dataset.id = id;
-  li.innerHTML = `<b>"${s.words[0]}"</b>${s.key} · ${s.name} · ${s.cost}`;
-  li.onclick = () => cast(player, id);
-  spellList.append(li);
+const skillsEl = $('skills');
+for (const [id, s] of Object.entries(SKILLS)) {
+  const b = document.createElement('button');
+  b.dataset.id = id;
+  b.innerHTML = `<b>${s.name}</b><small>"${s.phrases[0]}" · ${s.cost}</small>`;
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); cast(player, id); });
+  skillsEl.append(b);
 }
-addEventListener('keydown', (e) => {
-  const id = Object.keys(SPELLS).find((k) => SPELLS[k].key === e.key);
-  if (id) cast(player, id);
-});
 
 function updateHud() {
   $('player-hp').style.width = player.hp + '%';
+  $('player-en').style.width = player.en + '%';
   $('enemy-hp').style.width = enemy.hp + '%';
-  $('player-mana').style.width = player.mana + '%';
-  for (const li of spellList.children) li.classList.toggle('low', player.mana < SPELLS[li.dataset.id].cost);
+  for (const b of skillsEl.children) b.classList.toggle('low', player.en < SKILLS[b.dataset.id].cost);
 }
 
-// ---------- Suara (Web Speech API, bahasa Indonesia) ----------
+// ---------- Suara trainer (Web Speech API, bahasa Indonesia) ----------
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const micBtn = $('mic');
 let rec = null;
 
+function setMic(on, text) {
+  micBtn.className = on ? 'on' : 'off';
+  $('heard').textContent = text;
+}
+
 function startVoice() {
-  if (rec) return;
-  if (!Recognition) {
-    $('heard').textContent = '🎤 Browser ini tidak mendukung suara. Pakai Chrome/Edge, atau tombol 1–4.';
-    return;
-  }
-  rec = new Recognition();
-  rec.lang = 'id-ID';
-  rec.continuous = true;
-  rec.interimResults = true; // tangkap mantra sebelum kalimat selesai, biar responsif
-  let consumed = []; // berapa mantra per hasil yang sudah dirapal
-  rec.onresult = (e) => {
+  if (rec || !Recognition) return;
+  const r = (rec = new Recognition());
+  r.lang = 'id-ID';
+  r.continuous = true;
+  r.interimResults = true; // tangkap perintah sebelum kalimat selesai, biar responsif
+  let consumed = []; // berapa perintah per hasil yang sudah dijalankan
+  r.onresult = (e) => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const text = e.results[i][0].transcript;
-      const found = parseSpells(text);
+      const found = parseSkills(text);
       const done = consumed[i] || 0;
       found.slice(done).forEach((id) => cast(player, id));
       consumed[i] = Math.max(done, found.length);
       $('heard').textContent = '🎤 ' + text;
     }
   };
-  rec.onerror = (e) => {
+  r.onerror = (e) => {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-      $('heard').textContent = '🎤 Mikrofon ditolak. Pakai tombol 1–4.';
       rec = null;
+      setMic(false, '🎤 Mikrofon ditolak. Pakai tombol skill.');
     }
   };
-  // Chrome menghentikan pengenalan setelah hening; nyalakan lagi.
-  rec.onend = () => {
+  // Browser menghentikan pengenalan setelah hening; nyalakan lagi selama masih aktif.
+  r.onend = () => {
     consumed = [];
-    if (rec) rec.start();
+    if (rec === r) try { r.start(); } catch {}
   };
-  rec.start();
+  r.start();
+  setMic(true, '🎤 Mendengarkan… coba "bola api"');
+}
+
+function stopVoice() {
+  const r = rec;
+  rec = null;
+  r?.stop();
+  setMic(false, '🎤 Mic mati');
+}
+
+micBtn.onclick = () => (rec ? stopVoice() : startVoice());
+if (!Recognition) {
+  micBtn.disabled = true;
+  $('heard').textContent = '🎤 Browser ini tidak mendukung suara';
+  $('mic-note').textContent = 'Browser ini tidak mendukung perintah suara. Pakai Chrome (Android/desktop) atau Safari (iPhone).';
 }
 
 // ---------- Alur game ----------
+let voiceTried = false;
 function startGame() {
-  for (const list of [fireballs, strikes, bursts, bolts, plans]) for (const item of [...list]) kill(list, item);
-  for (const c of [player, enemy]) Object.assign(c, { hp: 100, mana: 100, shieldUntil: 0 });
-  aiNext = now + 2.5;
+  for (const list of [shots, plans, rings, sparks]) for (const item of [...list]) kill(list, item);
+  for (const [c, z] of [[player, 4], [enemy, -4]]) {
+    c.g.position.set(0, 0, z);
+    c.kb.set(0, 0, 0);
+    Object.assign(c, { hp: 100, en: 100, shieldUntil: 0, hurtUntil: 0 });
+  }
+  ai.next = now + 2;
   running = true;
   log('');
   $('overlay').hidden = true;
-  startVoice();
+  if (!voiceTried) { voiceTried = true; startVoice(); }
 }
 
 function endGame(won) {
   running = false;
-  $('title').textContent = won ? 'Kamu Menang! 🏆' : 'Kamu Kalah…';
-  $('subtitle').textContent = won ? 'Penyihir Gelap tumbang.' : 'Coba lagi, rapal mantra lebih cepat!';
+  $('title').textContent = won ? 'Kamu Menang! 🏆' : 'Kilau Pingsan…';
+  $('subtitle').textContent = won ? 'Gorok kabur ke hutan.' : 'Coba lagi! Lari dari lingkaran petir, dan pasang perisai tepat waktu.';
   $('start').textContent = 'Main Lagi';
   $('overlay').hidden = false;
 }
 
 $('start').onclick = startGame;
-if (!Recognition) $('mic-note').textContent = 'Browser ini tidak mendukung pengenalan suara. Pakai Chrome atau Edge.';
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
@@ -298,5 +450,7 @@ renderer.setAnimationLoop(() => {
   now += dt;
   update(dt);
   updateHud();
+  shake = Math.max(0, shake - dt);
+  camera.position.copy(camBase).add(tmp.set(Math.random() - 0.5, Math.random() - 0.5, 0).multiplyScalar(shake * 1.5));
   renderer.render(scene, camera);
 });
